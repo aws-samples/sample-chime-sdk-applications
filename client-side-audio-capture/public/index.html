@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Client-Side Audio Capture · Transcribe PoC</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="header-inner">
+      <div class="header-title">
+        <div class="mic-icon">🎙</div>
+        <div>
+          <h1>Client-Side Audio Capture</h1>
+          <p class="subtitle">Amazon Transcribe Streaming · No Chime KVS pipeline required</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge badge-aws">AWS Transcribe</span>
+        <span class="badge badge-region" id="region-badge">…</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- Architecture callout -->
+    <section class="callout">
+      <h3>Why this bypasses the Chime 10-stream limit</h3>
+      <p>
+        The Chime SDK <strong>server-side</strong> media pipeline has a hard cap of 10
+        <code>IndividualAudio</code> KVS streams per pipeline. This demo captures audio
+        <strong>in the browser</strong> using <code>getUserMedia()</code> + Web Audio API —
+        before it ever touches a Chime pipeline. Each participant opens its own direct
+        WebSocket to Amazon Transcribe. 100 participants = 100 independent streams with
+        no shared limit.
+      </p>
+      <div class="arch-diagram">
+        <div class="arch-node">Browser mic</div>
+        <div class="arch-arrow">getUserMedia()</div>
+        <div class="arch-node">AudioContext<br/><small>16 kHz resample</small></div>
+        <div class="arch-arrow">PCM frames</div>
+        <div class="arch-node">Transcribe<br/><small>WebSocket wss://</small></div>
+        <div class="arch-arrow">transcript events</div>
+        <div class="arch-node">UI / Bedrock</div>
+      </div>
+    </section>
+
+    <!-- Controls -->
+    <section class="controls-card">
+      <h2>Session Setup</h2>
+      <div class="controls-grid">
+
+        <div class="field">
+          <label for="participant-name">Participant Name</label>
+          <input type="text" id="participant-name" value="Attorney Chen" placeholder="Your name" />
+        </div>
+
+        <div class="field">
+          <label for="role">Role</label>
+          <div class="role-row">
+            <span id="role-swatch" class="role-swatch"></span>
+            <select id="role">
+              <option value="attorney">Attorney</option>
+              <option value="witness">Witness</option>
+              <option value="judge">Judge</option>
+              <option value="court-reporter">Court Reporter</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="language-code">Language</label>
+          <select id="language-code">
+            <option value="en-US">English (US)</option>
+            <option value="en-GB">English (GB)</option>
+            <option value="es-US">Spanish (US)</option>
+            <option value="fr-FR">French</option>
+            <option value="de-DE">German</option>
+          </select>
+        </div>
+
+        <div class="field field-checkbox">
+          <label>
+            <input type="checkbox" id="show-speaker-label" />
+            Enable Transcribe Speaker Diarization
+          </label>
+          <small>Useful if one browser tab is capturing a room with multiple physical speakers</small>
+        </div>
+
+      </div>
+
+      <div class="button-row">
+        <div class="capture-indicator" id="capture-indicator">
+          <span class="pulse"></span> Recording
+        </div>
+        <button class="btn btn-primary" id="btn-start">▶ Start Live Capture</button>
+        <button class="btn btn-danger" id="btn-stop" disabled>■ Stop</button>
+        <button class="btn btn-secondary" id="btn-demo">▷ Run Demo</button>
+        <button class="btn btn-ghost" id="btn-clear">Clear Transcript</button>
+      </div>
+
+      <div class="status" id="status">
+        Ready. Click <strong>Run Demo</strong> to see the UI without credentials, or
+        <strong>Start Live Capture</strong> to transcribe your microphone.
+      </div>
+    </section>
+
+    <!-- Transcript -->
+    <section class="transcript-card">
+      <div class="transcript-header">
+        <h2>Live Transcript</h2>
+        <div class="legend">
+          <span class="legend-dot" style="background:#7c3aed"></span> Judge
+          <span class="legend-dot" style="background:#1d4ed8"></span> Attorney
+          <span class="legend-dot" style="background:#059669"></span> Witness
+          <span class="legend-dot" style="background:#92400e"></span> Court Reporter
+        </div>
+      </div>
+      <div class="interim-bar" id="interim-bar"></div>
+      <div class="transcript-feed" id="transcript-feed">
+        <div class="empty-state">Transcript will appear here as speech is detected…</div>
+      </div>
+    </section>
+
+    <!-- Log -->
+    <section class="log-card">
+      <h3>Status Log</h3>
+      <div class="log" id="log"></div>
+    </section>
+
+    <!-- Pre-call questions -->
+    <section class="questions-card">
+      <h2>Pre-Call Discovery Questions</h2>
+      <p class="questions-intro">
+        Before recommending this architecture to a customer, ask:
+      </p>
+      <div class="questions-grid">
+
+        <div class="q-block">
+          <div class="q-category">Architecture</div>
+          <ul>
+            <li>Are participants joining from a browser, a native app, or both? <em>(getUserMedia is browser-only — native apps need a different SDK approach)</em></li>
+            <li>Are you using Chime SDK JS (browser) or Chime SDK for iOS/Android today?</li>
+            <li>Do you have a recording bot that currently subscribes to Chime media pipelines, or is transcription triggered per-participant?</li>
+            <li>Do all participants join from their own device, or are some joining from a shared conference room (one mic, multiple people)?</li>
+          </ul>
+        </div>
+
+        <div class="q-block">
+          <div class="q-category">Scale &amp; Limits</div>
+          <ul>
+            <li>What is your maximum expected participants per meeting? <em>(Transcribe Streaming has default limits — confirm your quota)</em></li>
+            <li>How many concurrent meetings do you expect at peak?</li>
+            <li>Do you need speaker diarization within a single stream (room mic) or is per-participant isolation sufficient?</li>
+          </ul>
+        </div>
+
+        <div class="q-block">
+          <div class="q-category">Compliance &amp; Data</div>
+          <ul>
+            <li>Are there data residency requirements for audio or transcript data? <em>(Transcribe Streaming processes audio in-region; no storage by default)</em></li>
+            <li>Do proceedings require a certified court reporter's transcript, or is AI transcription supplemental?</li>
+            <li>Is end-to-end encryption required for audio in transit? <em>(wss:// TLS is standard; additional E2E may need architectural changes)</em></li>
+            <li>Who owns the transcript data? Does it need to be retained, and for how long?</li>
+          </ul>
+        </div>
+
+        <div class="q-block">
+          <div class="q-category">Downstream Use</div>
+          <ul>
+            <li>What happens with the transcript? Real-time display only, or fed into a search/AI pipeline (e.g. Bedrock)?</li>
+            <li>Do you need word-level timestamps for syncing with a video recording?</li>
+            <li>Do you need custom vocabulary for legal terms, names, or domain-specific jargon?</li>
+            <li>Is post-processing (PII redaction, sentiment analysis) required on the transcript?</li>
+          </ul>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

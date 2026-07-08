@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LiveKit SFU Transcription - Deposition Room</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem; }
+        h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+        .subtitle { color: #94a3b8; margin-bottom: 2rem; font-size: 0.9rem; }
+        .controls { display: flex; gap: 1rem; margin-bottom: 2rem; align-items: center; flex-wrap: wrap; justify-content: center; }
+        input { padding: 0.5rem 1rem; border-radius: 0.5rem; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; font-size: 0.9rem; width: 200px; }
+        button { padding: 0.5rem 1.5rem; border-radius: 0.5rem; border: none; font-size: 0.9rem; cursor: pointer; font-weight: 600; transition: background 0.2s; }
+        .btn-join { background: #22c55e; color: #0f172a; }
+        .btn-join:hover { background: #16a34a; }
+        .btn-leave { background: #ef4444; color: white; display: none; }
+        .btn-leave:hover { background: #dc2626; }
+        .participants { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; max-width: 800px; }
+        .participant { background: #1e293b; border: 1px solid #334155; border-radius: 0.75rem; padding: 1.5rem; min-width: 200px; text-align: center; }
+        .participant .name { font-weight: 600; font-size: 1.1rem; margin-bottom: 0.5rem; }
+        .participant .status { font-size: 0.8rem; color: #22c55e; }
+        .participant .audio-level { height: 4px; background: #334155; border-radius: 2px; margin-top: 0.75rem; overflow: hidden; }
+        .participant .audio-level-bar { height: 100%; background: #22c55e; width: 0%; transition: width 0.1s; }
+        #log { margin-top: 2rem; width: 100%; max-width: 800px; background: #1e293b; border-radius: 0.75rem; padding: 1rem; font-family: monospace; font-size: 0.8rem; max-height: 300px; overflow-y: auto; }
+        #log .entry { padding: 0.25rem 0; border-bottom: 1px solid #334155; }
+        #log .speaker { color: #60a5fa; }
+        #log .text { color: #e2e8f0; }
+    </style>
+</head>
+<body>
+    <h1>LiveKit SFU Transcription</h1>
+    <p class="subtitle">Per-speaker audio streaming — no participant limit</p>
+
+    <div class="controls">
+        <input type="text" id="identity" placeholder="Your name (e.g. Attorney1)" value="" />
+        <input type="text" id="room" placeholder="Room name" value="deposition-001" />
+        <button class="btn-join" id="joinBtn" onclick="joinRoom()">Join Deposition</button>
+        <button class="btn-leave" id="leaveBtn" onclick="leaveRoom()">Leave</button>
+        <button class="btn-mute" id="muteBtn" onclick="toggleMute()" style="display:none; background:#f59e0b; color:#0f172a; font-weight:600;">Mute</button>
+    </div>
+
+    <div class="participants" id="participants"></div>
+    <div id="log"><div style="color:#94a3b8;">Transcript output will appear here...</div></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.js"></script>
+    <script>
+        let room = null;
+
+        async function joinRoom() {
+            const identity = document.getElementById('identity').value || 'Participant-' + Math.floor(Math.random() * 1000);
+            const roomName = document.getElementById('room').value || 'deposition-001';
+
+            // Generate token via LiveKit CLI or server — for PoC, use the dev server's built-in token endpoint
+            const tokenUrl = `http://localhost:7880/token?identity=${encodeURIComponent(identity)}&room=${encodeURIComponent(roomName)}`;
+
+            try {
+                // For local dev, generate token using livekit-cli:
+                // livekit-cli create-token --api-key devkey --api-secret secret --join --room deposition-001 --identity Attorney1
+                const token = prompt(
+                    'Paste your LiveKit token.\n\n' +
+                    'Generate one with:\n' +
+                    `livekit-cli create-token --api-key devkey --api-secret secret --join --room ${roomName} --identity "${identity}"`
+                );
+                if (!token) return;
+
+                room = new LivekitClient.Room({
+                    // Force TCP for local Docker — UDP port mapping can be flaky
+                    rtcConfig: {
+                        iceTransportPolicy: 'all',
+                    },
+                });
+
+                room.on(LivekitClient.RoomEvent.SignalConnected, () => {
+                    log('Signal connected to LiveKit server');
+                });
+
+                room.on(LivekitClient.RoomEvent.Connected, () => {
+                    log('Fully connected (WebRTC established)');
+                });
+
+                room.on(LivekitClient.RoomEvent.Reconnecting, () => {
+                    log('Reconnecting...');
+                });
+
+                room.on(LivekitClient.RoomEvent.ParticipantConnected, (participant) => {
+                    addParticipantUI(participant);
+                    log(`${participant.identity} joined the deposition`);
+                });
+
+                room.on(LivekitClient.RoomEvent.ParticipantDisconnected, (participant) => {
+                    removeParticipantUI(participant.identity);
+                    log(`${participant.identity} left the deposition`);
+                });
+
+                room.on(LivekitClient.RoomEvent.ActiveSpeakersChanged, (speakers) => {
+                    // Reset all levels
+                    document.querySelectorAll('.audio-level-bar').forEach(el => el.style.width = '0%');
+                    speakers.forEach(p => {
+                        const bar = document.getElementById(`level-${p.identity}`);
+                        if (bar) bar.style.width = `${Math.min(p.audioLevel * 300, 100)}%`;
+                    });
+                });
+
+                await room.connect('ws://localhost:7880', token);
+
+                // Publish microphone
+                await room.localParticipant.setMicrophoneEnabled(true);
+
+                // Add self
+                addParticipantUI({ identity, isLocal: true });
+
+                // Add existing participants
+                room.remoteParticipants.forEach((p) => addParticipantUI(p));
+
+                document.getElementById('joinBtn').style.display = 'none';
+                document.getElementById('leaveBtn').style.display = 'inline-block';
+                document.getElementById('muteBtn').style.display = 'inline-block';
+                log(`You joined as "${identity}" in room "${roomName}"`);
+
+            } catch (err) {
+                console.error('Connection error:', err);
+                log('ERROR: ' + err.message);
+                alert('Failed to connect: ' + err.message + '\n\nCheck browser console for details.');
+            }
+        }
+
+        async function leaveRoom() {
+            if (room) {
+                await room.disconnect();
+                room = null;
+            }
+            document.getElementById('participants').innerHTML = '';
+            document.getElementById('joinBtn').style.display = 'inline-block';
+            document.getElementById('leaveBtn').style.display = 'none';
+            document.getElementById('muteBtn').style.display = 'none';
+            log('You left the deposition');
+        }
+
+        async function toggleMute() {
+            if (!room) return;
+            const enabled = room.localParticipant.isMicrophoneEnabled;
+            await room.localParticipant.setMicrophoneEnabled(!enabled);
+            const btn = document.getElementById('muteBtn');
+            btn.textContent = enabled ? 'Unmute' : 'Mute';
+            btn.style.background = enabled ? '#ef4444' : '#f59e0b';
+            log(enabled ? 'Microphone muted' : 'Microphone unmuted');
+        }
+
+        function addParticipantUI(participant) {
+            const id = participant.identity;
+            if (document.getElementById(`p-${id}`)) return;
+            const div = document.createElement('div');
+            div.className = 'participant';
+            div.id = `p-${id}`;
+            div.innerHTML = `
+                <div class="name">${id}${participant.isLocal ? ' (You)' : ''}</div>
+                <div class="status">● Audio streaming</div>
+                <div class="audio-level"><div class="audio-level-bar" id="level-${id}"></div></div>
+            `;
+            document.getElementById('participants').appendChild(div);
+        }
+
+        function removeParticipantUI(identity) {
+            const el = document.getElementById(`p-${identity}`);
+            if (el) el.remove();
+        }
+
+        function log(msg) {
+            const logEl = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = 'entry';
+            const time = new Date().toLocaleTimeString();
+            entry.innerHTML = `<span style="color:#94a3b8">[${time}]</span> ${msg}`;
+            logEl.appendChild(entry);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+    </script>
+</body>
+</html>

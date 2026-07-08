@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transcribe-agent
+  namespace: livekit
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: transcribe-agent
+  template:
+    metadata:
+      labels:
+        app: transcribe-agent
+    spec:
+      serviceAccountName: transcribe-agent
+      containers:
+        - name: agent
+          # Build and push: docker build -t <account>.dkr.ecr.<region>.amazonaws.com/transcribe-agent:latest .
+          image: <ACCOUNT_ID>.dkr.ecr.us-west-2.amazonaws.com/transcribe-agent:latest
+          env:
+            - name: LIVEKIT_URL
+              value: "ws://livekit:7880"
+            - name: LIVEKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: livekit-keys
+                  key: api-key
+            - name: LIVEKIT_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: livekit-keys
+                  key: api-secret
+            - name: AWS_REGION
+              value: "us-west-2"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+---
+# IAM Role for Service Account (IRSA) — gives the agent Transcribe access
+# without hardcoding AWS credentials
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: transcribe-agent
+  namespace: livekit
+  annotations:
+    # Create this role with: eksctl create iamserviceaccount
+    #   --name transcribe-agent
+    #   --namespace livekit
+    #   --cluster <cluster-name>
+    #   --attach-policy-arn arn:aws:iam::aws:policy/AmazonTranscribeFullAccess
+    #   --approve
+    eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/transcribe-agent-role
