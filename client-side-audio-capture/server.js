@@ -20,6 +20,10 @@ const {
   StartStreamTranscriptionCommand,
 } = require("@aws-sdk/client-transcribe-streaming");
 
+// This sample exposes only idempotent GET endpoints and a WebSocket; it has no
+// state-changing form POSTs. Add CSRF protection (e.g. csurf) if you introduce
+// authenticated, state-changing routes.
+// nosemgrep: express-check-csurf-middleware-usage
 const app = express();
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -34,6 +38,9 @@ app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+// Local development server. In production, terminate TLS at a load balancer or
+// reverse proxy (e.g. ALB, CloudFront, nginx) and serve the app over HTTPS/WSS.
+// nosemgrep: using-http-server
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/transcribe" });
 
@@ -106,6 +113,8 @@ wss.on("connection", (ws, req) => {
         for (const result of results) {
           const text = result.Alternatives?.[0]?.Transcript ?? "";
           if (!text) continue;
+          // Serializing a message payload for transport, not deriving object keys.
+          // nosemgrep: no-stringify-keys
           ws.send(JSON.stringify({
             type: result.IsPartial ? "partial" : "final",
             text,

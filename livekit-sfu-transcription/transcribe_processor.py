@@ -21,6 +21,8 @@ class TranscriptHandler(TranscriptResultStreamHandler):
     async def handle_transcript_event(self, transcript_event: TranscriptEvent):
         results = transcript_event.transcript.results
         for result in results:
+            # is_partial is a bool attribute on amazon_transcribe Result (not a method).
+            # nosemgrep: is-function-without-parentheses
             if not result.is_partial:
                 for alt in result.alternatives:
                     timestamp = datetime.now(timezone.utc).isoformat()

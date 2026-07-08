@@ -34,9 +34,19 @@ spec:
       labels:
         app: livekit-server
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: livekit
-          image: livekit/livekit-server:latest
+          # Pin to a specific version. For production, pin by digest (image: livekit/livekit-server@sha256:...).
+          image: livekit/livekit-server:v1.8.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 7880
               name: http
@@ -47,9 +57,17 @@ spec:
               name: rtc-udp
           args:
             - --config=/etc/livekit/config.yaml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
             - name: config
               mountPath: /etc/livekit
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: "500m"
@@ -71,6 +89,8 @@ spec:
         - name: config
           configMap:
             name: livekit-config
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -98,3 +118,24 @@ spec:
       port: 7882
       targetPort: 7882
       protocol: UDP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: livekit-server
+  namespace: livekit
+spec:
+  podSelector:
+    matchLabels:
+      app: livekit-server
+  policyTypes:
+    - Ingress
+  ingress:
+    # Signaling/RTC ports are reachable from within the cluster and via the NLB.
+    - ports:
+        - port: 7880
+          protocol: TCP
+        - port: 7881
+          protocol: TCP
+        - port: 7882
+          protocol: UDP

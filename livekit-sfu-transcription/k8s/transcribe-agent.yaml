@@ -14,10 +14,27 @@ spec:
         app: transcribe-agent
     spec:
       serviceAccountName: transcribe-agent
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: agent
-          # Build and push: docker build -t <account>.dkr.ecr.<region>.amazonaws.com/transcribe-agent:latest .
-          image: <ACCOUNT_ID>.dkr.ecr.us-west-2.amazonaws.com/transcribe-agent:latest
+          # Build and push, then pin by tag or digest. Do not use :latest in production.
+          #   docker build -t <account>.dkr.ecr.<region>.amazonaws.com/transcribe-agent:1.0.0 .
+          image: <ACCOUNT_ID>.dkr.ecr.us-west-2.amazonaws.com/transcribe-agent:1.0.0
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
             # Intra-cluster traffic to the LiveKit ClusterIP service (not externally exposed).
             # For production, terminate TLS and use wss:// via a service mesh (e.g. mTLS with
@@ -44,6 +61,24 @@ spec:
             limits:
               cpu: "1000m"
               memory: "512Mi"
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: transcribe-agent
+  namespace: livekit
+spec:
+  podSelector:
+    matchLabels:
+      app: transcribe-agent
+  policyTypes:
+    - Ingress
+  # The agent initiates outbound connections (to LiveKit and Amazon Transcribe)
+  # and does not need to accept inbound traffic.
+  ingress: []
 ---
 # IAM Role for Service Account (IRSA) — gives the agent Transcribe access
 # without hardcoding AWS credentials
