@@ -1,0 +1,16 @@
+# Gitleaks configuration for this samples repository.
+# Extends the default ruleset and allowlists non-secret example placeholders.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documentation example values that are not real credentials"
+# Example .env template files never contain real secrets.
+paths = [
+  '''.*\.env\.example$''',
+]
+# Canonical AWS documentation example keys (not real credentials).
+regexes = [
+  '''AKIAIOSFODNN7EXAMPLE''',
+  '''wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY''',
+]

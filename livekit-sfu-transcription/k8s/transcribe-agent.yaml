@@ -23,6 +23,7 @@ spec:
             # For production, terminate TLS and use wss:// via a service mesh (e.g. mTLS with
             # Istio/App Mesh) or an internal ingress with certificates.
             - name: LIVEKIT_URL
+              # nosemgrep: detect-insecure-websocket -- intra-cluster ClusterIP traffic, not externally exposed; use wss:// + mTLS/ingress TLS in production
               value: "ws://livekit:7880"
             - name: LIVEKIT_API_KEY
               valueFrom:
