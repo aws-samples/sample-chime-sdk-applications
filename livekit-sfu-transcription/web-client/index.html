@@ -153,11 +153,25 @@
             const div = document.createElement('div');
             div.className = 'participant';
             div.id = `p-${id}`;
-            div.innerHTML = `
-                <div class="name">${id}${participant.isLocal ? ' (You)' : ''}</div>
-                <div class="status">● Audio streaming</div>
-                <div class="audio-level"><div class="audio-level-bar" id="level-${id}"></div></div>
-            `;
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'name';
+            nameDiv.textContent = id + (participant.isLocal ? ' (You)' : '');
+
+            const statusDiv = document.createElement('div');
+            statusDiv.className = 'status';
+            statusDiv.textContent = '● Audio streaming';
+
+            const levelWrap = document.createElement('div');
+            levelWrap.className = 'audio-level';
+            const levelBar = document.createElement('div');
+            levelBar.className = 'audio-level-bar';
+            levelBar.id = `level-${id}`;
+            levelWrap.appendChild(levelBar);
+
+            div.appendChild(nameDiv);
+            div.appendChild(statusDiv);
+            div.appendChild(levelWrap);
             document.getElementById('participants').appendChild(div);
         }
 
@@ -171,7 +185,11 @@
             const entry = document.createElement('div');
             entry.className = 'entry';
             const time = new Date().toLocaleTimeString();
-            entry.innerHTML = `<span style="color:#94a3b8">[${time}]</span> ${msg}`;
+            const timeSpan = document.createElement('span');
+            timeSpan.style.color = '#94a3b8';
+            timeSpan.textContent = `[${time}]`;
+            entry.appendChild(timeSpan);
+            entry.appendChild(document.createTextNode(' ' + msg));
             logEl.appendChild(entry);
             logEl.scrollTop = logEl.scrollHeight;
         }

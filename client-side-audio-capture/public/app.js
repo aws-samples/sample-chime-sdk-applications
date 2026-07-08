@@ -198,14 +198,33 @@ function addTranscriptEntry(name, role, text) {
 
   const entry = document.createElement("div");
   entry.className = "transcript-entry";
-  entry.innerHTML = `
-    <span class="entry-meta" style="color:${color}">
-      <span class="entry-dot" style="background:${color}"></span>
-      ${escapeHtml(name)} <span class="entry-role">${role}</span>
-    </span>
-    <span class="entry-time">${time}</span>
-    <p class="entry-text">${escapeHtml(text)}</p>
-  `;
+
+  const meta = document.createElement("span");
+  meta.className = "entry-meta";
+  meta.style.color = color;
+
+  const dot = document.createElement("span");
+  dot.className = "entry-dot";
+  dot.style.background = color;
+  meta.appendChild(dot);
+  meta.appendChild(document.createTextNode(` ${name} `));
+
+  const roleSpan = document.createElement("span");
+  roleSpan.className = "entry-role";
+  roleSpan.textContent = role;
+  meta.appendChild(roleSpan);
+
+  const timeSpan = document.createElement("span");
+  timeSpan.className = "entry-time";
+  timeSpan.textContent = time;
+
+  const textP = document.createElement("p");
+  textP.className = "entry-text";
+  textP.textContent = text;
+
+  entry.appendChild(meta);
+  entry.appendChild(timeSpan);
+  entry.appendChild(textP);
 
   const feed = $("transcript-feed");
   feed.appendChild(entry);
@@ -240,10 +259,6 @@ function clearTranscripts() {
   $("transcript-feed").innerHTML = '<div class="empty-state">Transcript will appear here as speech is detected…</div>';
   $("interim-bar").textContent = "";
   state.transcripts = [];
-}
-
-function escapeHtml(str) {
-  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 // ─── Demo mode ────────────────────────────────────────────────────────────────

@@ -19,6 +19,9 @@ spec:
           # Build and push: docker build -t <account>.dkr.ecr.<region>.amazonaws.com/transcribe-agent:latest .
           image: <ACCOUNT_ID>.dkr.ecr.us-west-2.amazonaws.com/transcribe-agent:latest
           env:
+            # Intra-cluster traffic to the LiveKit ClusterIP service (not externally exposed).
+            # For production, terminate TLS and use wss:// via a service mesh (e.g. mTLS with
+            # Istio/App Mesh) or an internal ingress with certificates.
             - name: LIVEKIT_URL
               value: "ws://livekit:7880"
             - name: LIVEKIT_API_KEY
